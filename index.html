@@ -115,7 +115,7 @@ function ycGateClient(SERVER) {
         var inject = '<script>(' + ycGateClient.toString() + ')(' + JSON.stringify(SERVER) + ');<\/script>';
         html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + inject; }) : inject + html;
         document.open(); document.write(html); document.close();
-        if (!document.title) document.title = '봉서보드';
+        document.title = '봉서보드';
       })
       .catch(function (e) {
         if (tries < 3) { setTimeout(load, 1500 * tries); return; }   // 잠깐 붐빌 때 두 번 더
