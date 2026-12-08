@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>봉서보드</title>
+<!--
+  봉서보드 입구 페이지 (천안봉서중) — 2026-12-08
+  ─────────────────────────────────────────────
+  구글 계정이 여러 개 로그인된 브라우저에서도 열리게 하는 «입구»예요.
+  화면과 기능은 전부 Apps Script에 있고, 이 파일은 그것을 불러와 보여 주기만 합니다.
+
+  ★ 고칠 곳은 딱 한 줄: 아래 SERVER 주소
+    Apps Script에서 «새 배포»를 만들어 주소가 바뀌었을 때만 고치세요.
+    (평소처럼 «배포 관리 → 연필 → 새 버전»으로 배포하면 주소가 그대로라 고칠 일이 없어요.)
+
+  여는 주소
+    교실 칠판:  https://(이 페이지 주소)/
+    교사용:     https://(이 페이지 주소)/?role=teacher&k=(교사용 열쇠)
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #F3EEE6; font-family: 'Noto Sans KR', 'Malgun Gothic', sans-serif; color: #4A3A2A; }
+  #yc-gate { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px; box-sizing: border-box; }
+  #yc-gate .logo { font-size: 34px; font-weight: 800; letter-spacing: -1px; }
+  #yc-gate .logo b { color: #E3A72F; }
+  #yc-gate .msg { font-size: 16px; color: #7A6A5A; }
+  #yc-gate .err { display: none; max-width: 520px; font-size: 15px; line-height: 1.6; color: #8A2E1E; }
+  #yc-gate button { display: none; min-height: 48px; padding: 0 22px; border-radius: 12px; border: none; background: #4A68C4; color: #fff; font: 700 16px inherit; font-family: inherit; cursor: pointer; }
+  #yc-gate .dot { width: 10px; height: 10px; border-radius: 50%; background: #E3A72F; animation: yc-b 1s infinite alternate; }
+  @keyframes yc-b { from { opacity: .25; } to { opacity: 1; } }
+</style>
+</head>
+<body>
+<div id="yc-gate">
+  <div class="logo">봉서<b>보드</b></div>
+  <div class="dot"></div>
+  <div class="msg">불러오는 중…</div>
+  <div class="err"></div>
+  <button type="button" onclick="location.reload()">다시 열기</button>
+</div>
+<script>
+/* ★★★ 봉서보드 서버 주소 — Apps Script «배포 관리»의 웹 앱 URL(…/exec) ★★★ */
+var SERVER = 'https://script.google.com/macros/s/여기에_배포_주소를_붙여넣기/exec';
+
+/* 아래는 고치지 않아도 됩니다 ─────────────────────────────────────────── */
+/* 화면 안에서 쓰는 google.script.run 대신 «로그인 정보 없이» 서버(doPost)에 보낸다.
+   그래서 브라우저에 구글 계정이 몇 개 로그인돼 있든 상관없다. 화면 글 맨 앞에 넣어 화면보다 먼저 준비된다. */
+function ycGateClient(SERVER) {
+  function send(fn, args) {
+    return fetch(SERVER, {
+      method: 'POST', credentials: 'omit', redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },   // «단순 요청» — 구글 서버가 미리 묻기(preflight)를 받지 않아도 되게
+      body: JSON.stringify({ fn: fn, args: args })
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var o = null;
+        try { o = JSON.parse(t); } catch (e) {}
+        if (!o) {
+          // JSON이 아니면 구글이 보낸 오류 쪽지 — 붐빔이면 «too many»를 남겨 화면이 다시 시도하게
+          var busy = /too many|simultaneous|동시|429|503/i.test(t) || r.status === 429 || r.status === 503;
+          throw new Error(busy ? 'too many — 서버가 잠시 붐벼요' : '서버 응답을 읽지 못했어요 (' + r.status + ')');
+        }
+        if (!o.ok) throw new Error(o.err || '서버 오류');
+        return o.v;
+      });
+    });
+  }
+  function runner(ok, fail, uo) {
+    return new Proxy({}, {
+      get: function (_, name) {
+        if (name === 'withSuccessHandler') return function (f) { return runner(f, fail, uo); };
+        if (name === 'withFailureHandler') return function (f) { return runner(ok, f, uo); };
+        if (name === 'withUserObject') return function (o) { return runner(ok, fail, o); };
+        if (typeof name !== 'string' || name === 'then') return undefined;
+        return function () {
+          var args = Array.prototype.slice.call(arguments);
+          send(name, args).then(function (v) { if (ok) ok(v, uo); },
+                               function (e) { if (fail) fail(e, uo); else if (window.console) console.error(name, e); });
+        };
+      }
+    });
+  }
+  window.google = window.google || {};
+  google.script = google.script || {};
+  google.script.run = runner(null, null, undefined);
+  google.script.host = { close: function () {}, setHeight: function () {}, setWidth: function () {}, editor: { focus: function () {} } };
+  google.script.url = { getLocation: function (cb) {
+    var p = {}, ps = {};
+    new URLSearchParams(location.search).forEach(function (v, k) { p[k] = v; (ps[k] = ps[k] || []).push(v); });
+    cb({ parameter: p, parameters: ps, hash: location.hash.replace(/^#/, '') });
+  } };
+  window.YC_GATE = true;   // 입구 페이지로 열렸다는 표시
+}
+
+(function () {
+  var gate = document.getElementById('yc-gate');
+  function fail(msg) {
+    gate.querySelector('.dot').style.display = 'none';
+    gate.querySelector('.msg').textContent = '봉서보드를 열지 못했어요.';
+    var e = gate.querySelector('.err'); e.style.display = 'block'; e.textContent = msg;
+    gate.querySelector('button').style.display = 'inline-block';
+  }
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(SERVER) && !/^http:\/\/127\.0\.0\.1:\d+\/exec$/.test(SERVER)) {
+    fail('입구 페이지의 서버 주소(SERVER)가 올바르지 않아요. 관리자에게 알려 주세요.'); return;
+  }
+  var q = location.search ? location.search.slice(1) + '&' : '';
+  var tries = 0;
+  function load() {
+    tries++;
+    fetch(SERVER + '?' + q + 'raw=1', { credentials: 'omit', redirect: 'follow', cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .then(function (html) {
+        if (!/<html|<body|<script/i.test(html)) throw new Error('화면 글이 아니에요');
+        var inject = '<script>(' + ycGateClient.toString() + ')(' + JSON.stringify(SERVER) + ');<\/script>';
+        html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + inject; }) : inject + html;
+        document.open(); document.write(html); document.close();
+        if (!document.title) document.title = '봉서보드';
+      })
+      .catch(function (e) {
+        if (tries < 3) { setTimeout(load, 1500 * tries); return; }   // 잠깐 붐빌 때 두 번 더
+        fail('인터넷 연결을 확인하고 «다시 열기»를 눌러 주세요. 계속 안 되면 관리자에게 알려 주세요. (' + (e && e.message || e) + ')');
+      });
+  }
+  load();
+})();
+</script>
+</body>
+</html>
