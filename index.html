@@ -18,7 +18,19 @@
   여는 주소
     교실 칠판:  https://(이 페이지 주소)/
     교사용:     https://(이 페이지 주소)/?role=teacher&k=(교사용 열쇠)
+
+  설치형 앱(PWA, 2026-12-11): 칠판 화면에서 크롬 «앱 설치» → 전체 화면으로 열림
+    manifest.webmanifest(시작 주소 = 칠판 화면 /) · sw.js(오프라인이면 offline.html «연결 중» 화면만) · icons/
+    교사용 주소(?role=teacher)에는 설치 안내를 붙이지 않는다(설치하면 칠판 화면으로 열리므로)
 -->
+<meta name="theme-color" content="#F3EEE6">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<script>
+var YC_PWA_HEAD = /[?&]role=teacher(&|$)/.test(location.search) ? '' :
+  '<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#F3EEE6"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">';
+if (YC_PWA_HEAD) document.write('<link rel="manifest" href="/manifest.webmanifest">');
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
+</script>
 <style>
   html, body { margin: 0; height: 100%; background: #F3EEE6; font-family: 'Noto Sans KR', 'Malgun Gothic', sans-serif; color: #4A3A2A; }
   #yc-gate { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px; box-sizing: border-box; }
@@ -112,7 +124,8 @@ function ycGateClient(SERVER) {
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
       .then(function (html) {
         if (!/<html|<body|<script/i.test(html)) throw new Error('화면 글이 아니에요');
-        var inject = '<script>(' + ycGateClient.toString() + ')(' + JSON.stringify(SERVER) + ');<\/script>';
+        // 화면을 통째로 바꾸므로 설치형 앱 표시(manifest)도 다시 넣는다
+        var inject = YC_PWA_HEAD + '<script>(' + ycGateClient.toString() + ')(' + JSON.stringify(SERVER) + ');<\/script>';
         html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + inject; }) : inject + html;
         document.open(); document.write(html); document.close();
         document.title = '봉서보드';

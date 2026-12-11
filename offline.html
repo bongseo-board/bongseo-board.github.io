@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#F3EEE6">
+<title>봉서보드 — 연결 중</title>
+<!-- 봉서보드 «연결 중» 화면 (v0.23, 12/11) — 서비스 워커(yc-sw.js)가 오프라인일 때만 보여 준다.
+     그림·글꼴을 따로 받지 않는다(오프라인이라 못 받음). 연결되면 저절로 원래 화면을 다시 연다. -->
+<style>
+  html, body { margin: 0; height: 100%; background: #F3EEE6; font-family: 'Noto Sans KR', 'Malgun Gothic', sans-serif; color: #4A3A2A; }
+  .box { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; padding: 24px; box-sizing: border-box; }
+  .logo { font-size: clamp(32px, 4vw, 64px); font-weight: 800; letter-spacing: -1px; }
+  .logo b { color: #E3A72F; }
+  .msg { font-size: clamp(18px, 1.8vw, 30px); font-weight: 700; }
+  .sub { font-size: clamp(14px, 1.2vw, 20px); color: #7A6A5A; }
+  .dots { display: flex; gap: 10px; }
+  .dots i { width: 12px; height: 12px; border-radius: 50%; background: #E3A72F; animation: b 1.2s infinite ease-in-out; }
+  .dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
+  @keyframes b { 0%, 100% { opacity: .2; transform: scale(.8); } 50% { opacity: 1; transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: .7; } }
+</style>
+</head>
+<body>
+<div class="box" role="status" aria-live="polite">
+  <div class="logo">봉서<b>보드</b></div>
+  <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="msg">인터넷 연결 중…</div>
+  <div class="sub">연결되면 저절로 다시 열려요</div>
+</div>
+<script>
+(function () {
+  var busy = false;
+  function again() {
+    if (busy) return; busy = true;
+    // 이 주소를 다시 받아 보고, 되면 새로고침(서비스 워커가 아닌 진짜 서버에서 받는다)
+    fetch(location.href, { cache: 'no-store' }).then(function (r) { if (r.ok) location.reload(); }, function () {}).then(function () { busy = false; });
+  }
+  window.addEventListener('online', again);
+  setInterval(again, 10000);
+})();
+</script>
+</body>
+</html>
