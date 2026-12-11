@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.bongseo_board.twa",
+        "sha256_cert_fingerprints": ["0E:C9:1B:7E:4D:39:9C:91:FD:57:1B:7C:46:35:F8:84:8D:E9:B2:C7:A8:CE:07:B5:80:68:FC:85:B0:33:5B:D3"]
+      }
+    }]
