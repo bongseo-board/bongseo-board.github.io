@@ -25,10 +25,11 @@
 -->
 <meta name="theme-color" content="#F3EEE6">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest" id="yc-mf">
 <script>
+if (/[?&]role=teacher(&|$)/.test(location.search)) document.getElementById('yc-mf').remove();
 var YC_PWA_HEAD = /[?&]role=teacher(&|$)/.test(location.search) ? '' :
   '<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#F3EEE6"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">';
-if (YC_PWA_HEAD) document.write('<link rel="manifest" href="/manifest.webmanifest">');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
 </script>
 <style>
