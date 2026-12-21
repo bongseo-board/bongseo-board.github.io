@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<!-- 칠판 웹 푸시 시험 (2026-12-21) — 전자칠판(안드로이드 크롬)에서 Firebase로 보낸 알림이 다른 앱(PPT·유튜브) 위에 뜨는지 보는 시험용 화면.
+     · 칠판 입구(index.html)·sw.js와 따로 돈다. 다 쓰면 이 파일과 firebase-messaging-sw.js를 함께 지우면 된다.
+     · 고칠 곳은 아래 ★ 두 값뿐(둘 다 공개해도 되는 값). «비공개 키»·서비스 계정 키는 여기에 절대 넣지 않는다.
+     · 학생 정보 없음. 토큰은 이 화면에만 보이고 우리 서버로 보내지 않는다. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>봉서보드 · 푸시 알림 시험</title>
+<link rel="icon" href="/icons/icon-192.png">
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: 'Noto Sans KR', 'Malgun Gothic', sans-serif; background: #F8F6EE; color: #3A4230; margin: 0; padding: 28px; font-size: 20px; line-height: 1.5; }
+  main { max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 32px; margin: 0 0 4px; color: #2F5D1E; }
+  h2 { font-size: 22px; margin: 0 0 10px; }
+  p { margin: 0 0 18px; color: #5A5F48; }
+  section { background: #fff; border-radius: 18px; padding: 20px 22px; margin: 0 0 16px; }
+  button { font: 700 22px 'Noto Sans KR', 'Malgun Gothic', sans-serif; min-height: 60px; padding: 0 28px; border: 0; border-radius: 14px; background: #3E7A21; color: #fff; }
+  button:disabled { background: #C9CBBB; color: #5A5F48; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0 0 18px; }
+  dt { color: #5A5F48; } dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+  .ok { color: #2F6B1A; } .no { color: #B3261E; }
+  textarea { display: block; width: 100%; min-height: 130px; margin: 0 0 12px; padding: 12px; border: 1px solid #CFCDBD; border-radius: 12px; background: #FBFAF5; color: #3A4230; font: 16px/1.5 monospace; overflow-wrap: anywhere; }
+  #msgs { list-style: none; margin: 0; padding: 0; }
+  #msgs li { padding: 12px 16px; margin: 0 0 8px; border-radius: 12px; background: #FFF0C4; }
+  #msgs li.none { background: none; padding: 0; color: #5A5F48; }
+  #msgs b { font-size: 24px; }
+  #say { min-height: 1.5em; margin: 12px 0 0; font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+<h1>푸시 알림 시험</h1>
+<p>이 칠판에서 알림이 다른 앱 위에 뜨는지 시험하는 화면입니다.</p>
+
+<section>
+  <h2>1. 알림 허용</h2>
+  <dl>
+    <dt>알림 권한</dt><dd id="sPerm">확인 중</dd>
+    <dt>푸시 지원</dt><dd id="sPush">확인 중</dd>
+    <dt>Firebase 설정값</dt><dd id="sCfg">확인 중</dd>
+  </dl>
+  <button type="button" id="bPerm">알림 허용</button>
+  <div id="say" role="status"></div>
+</section>
+
+<section>
+  <h2>2. 이 칠판의 토큰</h2>
+  <textarea id="tok" readonly aria-label="이 칠판의 토큰" placeholder="알림을 허용하면 여기에 나옵니다"></textarea>
+  <button type="button" id="bCopy" disabled>토큰 복사</button>
+</section>
+
+<section>
+  <h2>3. 이 화면이 앞에 있을 때 받은 알림</h2>
+  <ul id="msgs"><li class="none">아직 받은 알림이 없습니다</li></ul>
+</section>
+</main>
+
+<script>
+/* ★ 1) Firebase 콘솔 → 프로젝트 설정 → 일반 → 내 앱(웹 앱)의 firebaseConfig */
+var FB = {
+  apiKey: '',
+  authDomain: '',
+  projectId: '',
+  storageBucket: '',
+  messagingSenderId: '',
+  appId: ''
+};
+/* ★ 2) 프로젝트 설정 → 클라우드 메시징 → 웹 푸시 인증서의 «키 쌍»(공개 키, B로 시작) */
+var VAPID = '';
+</script>
+<script src="https://www.gstatic.com/firebasejs/13.5.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.0/firebase-messaging-compat.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var hasCfg = !!(FB.apiKey && FB.projectId && FB.messagingSenderId && FB.appId && VAPID);
+  var canPush = 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
+  var reg = null, messaging = null, busy = false;
+
+  function put(id, text, good) { var e = $(id); e.textContent = text; e.className = good === true ? 'ok' : good === false ? 'no' : ''; }
+  function say(text, good) { put('say', text, good); }
+  function status() {
+    var p = canPush ? Notification.permission : '';
+    put('sPerm', { granted: '허용됨', denied: '막힘 (크롬 주소창 왼쪽 단추 → 권한 → 알림에서 허용)', 'default': '아직 허용 안 함' }[p] || '이 브라우저는 알림을 지원하지 않음', p === 'granted' ? true : p === 'default' ? undefined : false);
+    put('sPush', canPush ? '지원함' : '지원 안 함', canPush);
+    put('sCfg', hasCfg ? '들어 있음' : '아직 없음', hasCfg);
+    $('bPerm').disabled = busy || !canPush;
+    $('bPerm').textContent = p === 'granted' ? '토큰 다시 받기' : '알림 허용';
+  }
+
+  // 칠판 입구의 /sw.js(범위 «/», 오프라인 화면)를 밀어내지 않게 범위를 따로 잡는다.
+  function register() {
+    return navigator.serviceWorker.register('/firebase-messaging-sw.js?c=' + encodeURIComponent(JSON.stringify(FB)), { scope: '/firebase-cloud-messaging-push-scope' })
+      .then(function (r) {
+        var w = r.installing || r.waiting;
+        if (r.active || !w) return r;
+        return new Promise(function (ok, no) {
+          w.addEventListener('statechange', function () {
+            if (w.state === 'activated') ok(r);
+            if (w.state === 'redundant') no(new Error('서비스 워커를 켜지 못함'));
+          });
+        });
+      });
+  }
+
+  function received(p) {
+    var n = p.notification || {}, d = p.data || {};
+    var title = n.title || d.title || '(제목 없음)', body = n.body || d.body || '';
+    var none = document.querySelector('#msgs .none'); if (none) none.remove();
+    var li = document.createElement('li'), b = document.createElement('b');
+    b.textContent = title;
+    li.appendChild(b);
+    li.appendChild(document.createElement('br'));
+    li.appendChild(document.createTextNode(body + ' (' + new Date().toLocaleTimeString('ko-KR') + ')'));
+    $('msgs').insertBefore(li, $('msgs').firstChild);
+    // 앞에 있을 때는 Firebase가 알림을 띄우지 않으므로, 소리까지 비교할 수 있게 칠판 알림도 직접 띄운다.
+    return reg.showNotification(title, { body: body, icon: '/icons/icon-192.png', tag: 'push-test-' + Date.now() })
+      .catch(function (e) { say('화면에는 받았지만 칠판 알림은 띄우지 못했습니다: ' + e.message, false); });
+  }
+
+  function getToken() {
+    if (!hasCfg) { say('알림은 허용됐습니다. Firebase 설정값을 넣으면 토큰이 나옵니다.'); return Promise.resolve(); }
+    if (!window.firebase || !firebase.messaging) { say('Firebase를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.', false); return Promise.resolve(); }
+    busy = true; status(); say('토큰을 받는 중입니다');
+    return register().then(function (r) {
+      reg = r;
+      if (!messaging) {
+        firebase.initializeApp(FB);
+        messaging = firebase.messaging();
+        messaging.onMessage(received);
+      }
+      return messaging.getToken({ vapidKey: VAPID, serviceWorkerRegistration: r });
+    }).then(function (t) {
+      if (!t) throw new Error('빈 토큰');
+      $('tok').value = t; $('bCopy').disabled = false; say('토큰을 받았습니다.', true);
+    }).catch(function (e) {
+      say('토큰을 받지 못했습니다: ' + (e && (e.code ? e.code + ' ' : '') + e.message || e), false);
+    }).then(function () { busy = false; status(); });
+  }
+
+  $('bPerm').onclick = function () {
+    Notification.requestPermission().then(function (p) {
+      status();
+      if (p === 'granted') return getToken();
+      say(p === 'denied' ? '알림이 막혀 있습니다. 크롬 설정에서 이 사이트의 알림을 허용해 주세요.' : '허용을 누르지 않았습니다. 다시 눌러 주세요.', false);
+    });
+  };
+  $('bCopy').onclick = function () {
+    var t = $('tok');
+    function old() { t.focus(); t.select(); if (!document.execCommand('copy')) throw new Error('copy'); }
+    (navigator.clipboard ? navigator.clipboard.writeText(t.value).catch(old) : Promise.resolve().then(old))
+      .then(function () { say('토큰을 복사했습니다.', true); }, function () { t.select(); say('복사가 막혔습니다. 토큰 칸을 길게 눌러 복사해 주세요.', false); });
+  };
+
+  status();
+  if (canPush && Notification.permission === 'granted') getToken();
+})();
+</script>
+</body>
+</html>
