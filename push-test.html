@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- 칠판 웹 푸시 시험 (2026-12-21) — 전자칠판(안드로이드 크롬)에서 Firebase로 보낸 알림이 다른 앱(PPT·유튜브) 위에 뜨는지 보는 시험용 화면.
-     · 칠판 입구(index.html)·sw.js와 따로 돈다. 다 쓰면 이 파일과 firebase-messaging-sw.js를 함께 지우면 된다.
+     · v0.40부터 칠판 입구와 같은 /sw.js로 받는다(서비스 워커가 둘이면 칠판의 알림 주소가 못 쓰게 된다). 다 쓰면 이 파일만 지우면 된다.
      · 고칠 곳은 아래 ★ 두 값뿐(둘 다 공개해도 되는 값). «비공개 키»·서비스 계정 키는 여기에 절대 넣지 않는다.
      · 학생 정보 없음. 토큰은 이 화면에만 보이고 우리 서버로 보내지 않는다. -->
 <html lang="ko">
@@ -79,7 +79,7 @@ var VAPID = 'BI3o55fbo0SmabThKJXks7pD4UCtFd5L5Jfc1lnaKqK8DQjhFu7kXw6ywnYu-qaUkj9
   var $ = function (id) { return document.getElementById(id); };
   var hasCfg = !!(FB.apiKey && FB.projectId && FB.messagingSenderId && FB.appId && VAPID);
   var canPush = 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
-  var reg = null, messaging = null, busy = false;
+  var messaging = null, busy = false;
 
   function put(id, text, good) { var e = $(id); e.textContent = text; e.className = good === true ? 'ok' : good === false ? 'no' : ''; }
   function say(text, good) { put('say', text, good); }
@@ -92,46 +92,34 @@ var VAPID = 'BI3o55fbo0SmabThKJXks7pD4UCtFd5L5Jfc1lnaKqK8DQjhFu7kXw6ywnYu-qaUkj9
     $('bPerm').textContent = p === 'granted' ? '토큰 다시 받기' : '알림 허용';
   }
 
-  // 칠판 입구의 /sw.js(범위 «/», 오프라인 화면)를 밀어내지 않게 범위를 따로 잡는다.
+  // 칠판 입구와 같은 서비스 워커. 예전 시험용 등록이 남아 있으면 치운다.
   function register() {
-    return navigator.serviceWorker.register('/firebase-messaging-sw.js?c=' + encodeURIComponent(JSON.stringify(FB)), { scope: '/firebase-cloud-messaging-push-scope' })
-      .then(function (r) {
-        var w = r.installing || r.waiting;
-        if (r.active || !w) return r;
-        return new Promise(function (ok, no) {
-          w.addEventListener('statechange', function () {
-            if (w.state === 'activated') ok(r);
-            if (w.state === 'redundant') no(new Error('서비스 워커를 켜지 못함'));
-          });
-        });
-      });
+    return navigator.serviceWorker.register('/sw.js')
+      .then(function () { return navigator.serviceWorker.getRegistrations(); })
+      .then(function (l) { return Promise.all(l.filter(function (r) { return /\/firebase-cloud-messaging-push-scope$/.test(r.scope); }).map(function (r) { return r.unregister(); })); })
+      .then(function () { return navigator.serviceWorker.ready; });
   }
 
-  function received(p) {
-    var n = p.notification || {}, d = p.data || {};
-    var title = n.title || d.title || '(제목 없음)', body = n.body || d.body || '';
+  // 알림은 sw.js가 띄우고, 이 화면이 열려 있으면 여기에도 적는다.
+  function received(d) {
     var none = document.querySelector('#msgs .none'); if (none) none.remove();
     var li = document.createElement('li'), b = document.createElement('b');
-    b.textContent = title;
+    b.textContent = d.title || '(제목 없음)';
     li.appendChild(b);
     li.appendChild(document.createElement('br'));
-    li.appendChild(document.createTextNode(body + ' (' + new Date().toLocaleTimeString('ko-KR') + ')'));
+    li.appendChild(document.createTextNode((d.body || '') + ' (' + new Date().toLocaleTimeString('ko-KR') + ')'));
     $('msgs').insertBefore(li, $('msgs').firstChild);
-    // 앞에 있을 때는 Firebase가 알림을 띄우지 않으므로, 소리까지 비교할 수 있게 칠판 알림도 직접 띄운다.
-    return reg.showNotification(title, { body: body, icon: '/icons/icon-192.png', tag: 'push-test-' + Date.now() })
-      .catch(function (e) { say('화면에는 받았지만 칠판 알림은 띄우지 못했습니다: ' + e.message, false); });
   }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.type === 'yc-push-test') received(e.data); });
 
   function getToken() {
     if (!hasCfg) { say('알림은 허용됐습니다. Firebase 설정값을 넣으면 토큰이 나옵니다.'); return Promise.resolve(); }
     if (!window.firebase || !firebase.messaging) { say('Firebase를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.', false); return Promise.resolve(); }
     busy = true; status(); say('토큰을 받는 중입니다');
     return register().then(function (r) {
-      reg = r;
       if (!messaging) {
         firebase.initializeApp(FB);
         messaging = firebase.messaging();
-        messaging.onMessage(received);
       }
       return messaging.getToken({ vapidKey: VAPID, serviceWorkerRegistration: r });
     }).then(function (t) {
