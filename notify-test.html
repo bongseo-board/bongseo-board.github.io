@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<!-- 칠판 알림 시험 (12/21, v0.39와 함께 준비) — 알림 푸시(FCM)를 만들기 전에, 칠판 앱(TWA)에서
+     ① 알림 허용이 되는지 ② 다른 앱(PPT·유튜브)이 앞에 있을 때 알림이 위에 뜨고 소리가 나는지만 본다.
+     · 칠판 입구 저장소(bongseo-board.github.io)의 맨 위 폴더에 이 파일 하나만 올린다(index.html·sw.js는 안 건드림).
+     · 시험은 칠판의 크롬 브라우저에서 https://bongseo-board.github.io/notify-test.html 을 열어 한다(칠판 앱은 주소창이 없음).
+       다른 앱 위에 알림이 뜨는지는 안드로이드가 정하는 것이라 크롬에서 되면 칠판 앱에서도 같다. 칠판 앱 자체의 알림 허용은 FCM을 만들 때 따로 확인
+     · 서버로 아무것도 보내지 않는다. 학생 정보 없음. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>봉서보드 · 칠판 알림 시험</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #F4F1E6; color: #2F3A2A; margin: 0; padding: 32px; font-size: 22px; }
+  h1 { font-size: 34px; margin: 0 0 8px; }
+  p { margin: 6px 0 18px; color: #5A6450; }
+  button { font-size: 26px; font-weight: 700; padding: 18px 34px; margin: 0 14px 14px 0; border: 0; border-radius: 16px; background: #3E6B3A; color: #fff; }
+  button.sub { background: #8A9478; }
+  #st { background: #fff; border-radius: 14px; padding: 16px 20px; margin: 10px 0 20px; line-height: 1.6; }
+  #log { background: #fff; border-radius: 14px; padding: 16px 20px; white-space: pre-line; min-height: 120px; font-size: 18px; }
+  b.ok { color: #2E7D32; } b.no { color: #C62828; }
+</style>
+</head>
+<body>
+<h1>📣 칠판 알림 시험</h1>
+<p>학생 호출을 «알림»으로 보내기 전에, 이 칠판에서 알림이 다른 앱 위에 뜨는지만 확인합니다. 서버로 아무것도 보내지 않아요.</p>
+<div id="st">확인 중…</div>
+<button id="bPerm">① 알림 허용</button>
+<button id="bNow">② 지금 알림</button>
+<button id="b10">③ 15초 뒤 알림</button>
+<button class="sub" id="bClear">알림 지우기</button>
+<p>③을 누른 뒤 15초 안에 PPT나 유튜브를 앞으로 띄워 두세요. 그 위에 알림이 뜨고 소리가 나는지 봅니다.</p>
+<div id="log"></div>
+<script>
+(function () {
+  var logEl = document.getElementById('log');
+  function log(m) { var d = new Date(); logEl.textContent = d.toTimeString().slice(0, 8) + '  ' + m + '\n' + logEl.textContent; }
+  function mode() {
+    var ms = ['fullscreen', 'standalone', 'minimal-ui'];
+    for (var i = 0; i < ms.length; i++) if (window.matchMedia('(display-mode: ' + ms[i] + ')').matches) return ms[i] + ' (앱으로 열림)';
+    return '브라우저 탭';
+  }
+  function yes(v) { return v ? '<b class="ok">예</b>' : '<b class="no">아니오</b>'; }
+  function status() {
+    var perm = ('Notification' in window) ? Notification.permission : '없음';
+    var permKo = { granted: '<b class="ok">허용됨</b>', denied: '<b class="no">막힘</b> (설정 → 앱 → 알림에서 켜야 함)', 'default': '아직 안 물음' }[perm] || perm;
+    document.getElementById('st').innerHTML =
+      '열린 모양: ' + mode() + '<br>' +
+      '알림 권한: ' + permKo + '<br>' +
+      '서비스 워커 지원: ' + yes('serviceWorker' in navigator) + ' · 푸시 지원: ' + yes('PushManager' in window) + '<br>' +
+      '<small>' + navigator.userAgent.replace(/</g, '') + '</small>';
+  }
+  function reg() {   // 입구의 /sw.js를 같이 쓴다(이미 등록돼 있으면 그대로). 알림 띄우기만 빌림
+    if (!('serviceWorker' in navigator)) return Promise.reject(new Error('서비스 워커 없음'));
+    return navigator.serviceWorker.register('/sw.js').then(function () { return navigator.serviceWorker.ready; });
+  }
+  var n = 0;
+  function show(label) {
+    n++;
+    var t = new Date(), hh = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+    return reg().then(function (r) {
+      return r.showNotification('📣 학생 호출 (시험 ' + n + ')', {
+        body: hh + ' · 시험 알림이에요. 이 알림이 보이면 성공!',
+        tag: 'yc-test-' + n, requireInteraction: true, vibrate: [300, 150, 300],
+        icon: '/icons/icon-192.png', badge: '/icons/icon-192.png'
+      });
+    }).then(function () { log(label + ': 알림 보냄 — 화면 위쪽(또는 알림 막대)에 보이나요?'); })
+      .catch(function (e) { log(label + ': 실패 — ' + (e && e.message || e)); });
+  }
+  document.getElementById('bPerm').onclick = function () {
+    if (!('Notification' in window)) { log('이 화면에는 알림 기능이 없어요'); return; }
+    Notification.requestPermission().then(function (p) { log('알림 권한: ' + p); status(); });
+  };
+  document.getElementById('bNow').onclick = function () { show('지금 알림'); };
+  document.getElementById('b10').onclick = function () {
+    var at = Date.now() + 15000; log('15초 뒤 알림 — 지금 PPT·유튜브를 띄우세요');
+    setTimeout(function () {
+      var late = Math.round((Date.now() - at) / 1000);
+      show('15초 뒤 알림' + (late > 2 ? ' (' + late + '초 늦게 — 뒤에서 멈췄던 것)' : ''));
+    }, 15000);
+  };
+  document.getElementById('bClear').onclick = function () {
+    reg().then(function (r) { return r.getNotifications(); }).then(function (ns) { ns.forEach(function (x) { x.close(); }); log('알림 ' + ns.length + '개 지움'); })
+      .catch(function (e) { log('지우기 실패 — ' + (e && e.message || e)); });
+  };
+  document.addEventListener('visibilitychange', function () { log(document.hidden ? '봉서보드가 뒤로 감' : '봉서보드가 다시 앞으로 옴'); });
+  status();
+})();
+</script>
+</body>
+</html>
