@@ -1,0 +1,16 @@
+{
+  "id": "/?app=teacher",
+  "name": "봉서보드",
+  "short_name": "봉서보드",
+  "description": "천안봉서중 교사용 휴대폰 화면",
+  "lang": "ko",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F3EEE6",
+  "theme_color": "#F3EEE6",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

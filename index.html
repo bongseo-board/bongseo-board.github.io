@@ -21,7 +21,8 @@
 
   설치형 앱(PWA, 2026-12-11): 칠판 화면에서 크롬 «앱 설치» → 전체 화면으로 열림
     manifest.webmanifest(시작 주소 = 칠판 화면 /) · sw.js(오프라인이면 offline.html «연결 중» 화면만) · icons/
-    교사용 주소(?role=teacher)에는 설치 안내를 붙이지 않는다(설치하면 칠판 화면으로 열리므로)
+    교사용 폰 주소(?role=teacher&k=…&view=phone)만 teacher.webmanifest(이름 «봉서보드», standalone)를 붙인다. 시작 주소는 일부러 비움 —
+    비우면 «설치할 때 열려 있던 주소»가 시작 주소가 되어, 교사용 열쇠를 이 공개 저장소에 적지 않아도 된다. 그 밖의 교사용 주소에는 manifest 없음
 -->
 <meta name="theme-color" content="#F3EEE6">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -31,6 +32,13 @@
 if (!/[?&]role=teacher(&|$)/.test(location.search)) document.write('<link rel="manifest" href="/manifest.webmanifest">');
 var YC_PWA_HEAD = /[?&]role=teacher(&|$)/.test(location.search) ? '' :
   '<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#F3EEE6"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">';
+// 교사용 휴대폰 앱(12/31): role=teacher 이면서 view=phone 일 때만. 화면을 통째로 바꿀 때도 다시 넣도록 YC_PWA_HEAD에 담는다(아이폰용 표시 포함)
+if (/[?&]role=teacher(&|$)/.test(location.search) && /[?&]view=phone(&|$)/.test(location.search)) {
+  document.write('<link rel="manifest" href="/teacher.webmanifest">');
+  YC_PWA_HEAD = '<link rel="manifest" href="/teacher.webmanifest"><meta name="theme-color" content="#F3EEE6"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">' +
+    '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="봉서보드">';
+  document.write(YC_PWA_HEAD.replace(/<link rel="(manifest|apple-touch-icon)"[^>]*>|<meta name="theme-color"[^>]*>/g, ''));
+}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
 </script>
 <style>
