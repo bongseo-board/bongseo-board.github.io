@@ -25,9 +25,10 @@
 -->
 <meta name="theme-color" content="#F3EEE6">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="manifest" href="/manifest.webmanifest" id="yc-mf">
 <script>
-if (/[?&]role=teacher(&|$)/.test(location.search)) document.getElementById('yc-mf').remove();
+// 칠판 앱 설정(manifest, 시작 주소 /)은 칠판 화면에만 «처음부터» 넣는다. 넣었다 지우면 아이패드 «홈 화면에 추가»가 지우기 전 것을 읽어
+// 교사·태블릿 아이콘이 칠판으로 열린다. (PWABuilder로 칠판 앱을 다시 만들 때 manifest를 못 찾으면 잠깐 고정 <link>로 바꾼다)
+if (!/[?&]role=teacher(&|$)/.test(location.search)) document.write('<link rel="manifest" href="/manifest.webmanifest">');
 var YC_PWA_HEAD = /[?&]role=teacher(&|$)/.test(location.search) ? '' :
   '<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#F3EEE6"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">';
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
@@ -129,7 +130,7 @@ function ycGateClient(SERVER) {
         var inject = YC_PWA_HEAD + '<script>(' + ycGateClient.toString() + ')(' + JSON.stringify(SERVER) + ');<\/script>';
         html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + inject; }) : inject + html;
         document.open(); document.write(html); document.close();
-        document.title = '봉서보드';
+        document.title = /[?&]view=paste(&|$)/.test(location.search) ? '이음 넣기' : '봉서보드';   // 작업표시줄에 설치할 때 이름
       })
       .catch(function (e) {
         if (tries < 3) { setTimeout(load, 1500 * tries); return; }   // 잠깐 붐빌 때 두 번 더
